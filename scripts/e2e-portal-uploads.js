@@ -168,7 +168,7 @@ async function main() {
   await step('Page shows "Send files" with the size and keep-days note', async () => {
     await page.waitForSelector('.files .drop', { timeout: 5000 });
     const t = await page.$eval('.files', n => n.textContent);
-    assert(/Send files to your producer/.test(t) && /5 GB per file/.test(t) && /kept 14 days/.test(t), t.slice(0, 200));
+    assert(/Send files to your production team/.test(t) && /5 GB per file/.test(t) && /kept 14 days/.test(t), t.slice(0, 200));
     assert(/WeTransfer or Frame\.io/.test(t), 'no big-file advice');
   });
 

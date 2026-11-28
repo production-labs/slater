@@ -723,7 +723,7 @@
 
     var sec = el('section', { class: 'files' },
       el('div', { class: 'sec-head' },
-        el('div', { class: 'sec-title' }, u ? 'Send files to your producer' : 'Files you sent'),
+        el('div', { class: 'sec-title' }, u ? 'Send files to your production team' : 'Files you sent'),
         u ? el('div', { class: 'sec-aside' }, 'Up to ' + fmtSize(up.max_bytes) + ' per file  ·  kept ' + up.keep_days + ' days') : null));
 
     if (!u) {
