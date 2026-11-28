@@ -72,6 +72,7 @@ Any additional major/structural work goes to **V2.0 — Team Tier** instead of b
 │   ├── project-people-v2.js # Crew/Talent/KP contact + role pickers
 │   ├── booking-conflicts.js # Double-booking warnings across projects
 │   ├── timezones.js       # The one time zone list (SlaterTZ); also required by routes/portal.js
+│   ├── callsheet-weather.js # Call sheet weather: per-day forecast lookup + colored icons (PNG for Word)
 │   ├── projects-overview.js/.css # V1.5 Projects Overview dashboard + closeout checklist
 │   ├── account.js         # My Info > Your data: Download my data (.zip) + Delete account
 │   ├── lib/               # Vendored libs: vendors.js (docx + JSZip), lucide
@@ -87,6 +88,7 @@ Any additional major/structural work goes to **V2.0 — Team Tier** instead of b
 │   ├── users.js           # Auth, registration, password reset
 │   ├── licenses.js        # License key validation and device management
 │   ├── account.js         # Delete account (deleteAccount(), also used by admin delete) + export extras
+│   ├── weather.js         # GET /api/weather: US National Weather Service forecast for one spot + date
 │   ├── adminBackups.js    # Admin: list/download nightly backups (R2)
 │   └── v2/                # Contacts, organizations, locations, roles, sync
 ├── scripts/               # Tests (test-v2-api, e2e-*), doc-snapshot, migrate-data-model (schema + built-in roles)
@@ -168,6 +170,7 @@ portal_files (id, project_id, owner_id, direction deliverable|client_upload, wb_
 - `/api/v2/roles` — built-in (read-only) + custom roles; delete refused while in use (requireAuth)
 - `/api/v2/sync?since=` — everything changed since a cursor, one snapshot; `/api/v2/settings`, `/api/v2/default-organization` (requireAuth)
 - `/api/licenses` — validate, generate-beta, devices CRUD
+- `/api/weather?lat=&lon=&date=YYYY-MM-DD` — call sheet forecast from the US National Weather Service (api.weather.gov; free, commercial use OK, US only, ~7 days). `{available:true, condition, high, low, unit, precip, icon}` or `{available:false, reason: outside_us|no_forecast|unavailable}`. Caches spot->grid 24h, forecasts 1h; sends the NWS-required User-Agent (requireAuth)
 - `/api/account` — GET export-extra (profile + portal history for Download my data), POST delete { password } (requireAuth). Delete = storage files first (refuses with 503 if storage is down, nothing deleted), then one transaction; retires the license key unless another account uses it. Test: `scripts/e2e-account.js`
 - `/admin` — admin dashboard (requireAdmin session)
 - `/admin/login` — admin login
@@ -224,7 +227,7 @@ Project | Schedule | Crew | Talent | Workback | URLs | Notes | Expenses
 ## Word Document Generation
 
 Three Word docs generated client-side:
-1. **Call Sheet** — `generateDoc()`. Rules (John, 2026-11-28): one call sheet per schedule item not ticked "Exclude from call sheet" (any category, meetings too; was exactly 2 before). Crew / talent / schedule tables only when they have rows (per day: declined people and people taken off that day don't count). Crew AND talent: the schedule gets its own page (agency header + table). Otherwise the schedule table goes on page 1 under the crew / talent / location table, above Invoicing. Empty times (call time, breakfast, lunch, sunrise, sunset) print "N/A", never made-up defaults. The Key Personnel block always has at least 3 rows so HOSPITAL prints. Header "[agency] Call Sheet", file "[Agency]_[Project]_Call_Sheet.docx" (`docAgencyTitle()` / `docAgencyPrefix()`; no invoicing email on file = "Please submit invoice using this code", no gap; Worktank used to be hard-coded in the header, schedule page address and file names of the call sheet and workback).
+1. **Call Sheet** — `generateDoc()`. Rules (John, 2026-11-28): one call sheet per schedule item not ticked "Exclude from call sheet" (any category, meetings too; was exactly 2 before). Crew / talent / schedule tables only when they have rows (per day: declined people and people taken off that day don't count). Crew AND talent: the schedule gets its own page (agency header + table). Otherwise the schedule table goes on page 1 under the crew / talent / location table, above Invoicing. Empty times (call time, breakfast, lunch, sunrise, sunset) print "N/A", never made-up defaults. The Key Personnel block always has at least 3 rows so HOSPITAL prints. **Weather (John, 2026-11-28):** a WEATHER row (colored icon, conditions, high / low, chance of rain or snow) above Sunrise, only when the day's location has an address in the US and the date is within ~7 days (`CallSheetWeather.forDay()`, public/callsheet-weather.js, geocoded with the existing `geocode()` then `/api/weather`); otherwise no row at all, the sheet prints as before. Sunrise / sunset still come from the existing auto-fill (NWS doesn't provide them). Icons: sun, partly, cloudy, rain, storm, snow, fog, drawn as SVG and turned into PNGs in the browser. Header "[agency] Call Sheet", file "[Agency]_[Project]_Call_Sheet.docx" (`docAgencyTitle()` / `docAgencyPrefix()`; no invoicing email on file = "Please submit invoice using this code", no gap; Worktank used to be hard-coded in the header, schedule page address and file names of the call sheet and workback).
 2. **Workback** — `generateWorkback()` — excludes internal-only items
 3. **Expense Report** — `generateExpenseDoc()`
 

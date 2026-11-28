@@ -8683,6 +8683,18 @@ async function generateDoc() {
       ]});
     }
 
+    // WEATHER cell (callsheet-weather.js): colored icon + conditions, high / low, chance of rain.
+    function weatherCell(w) {
+      var L = CallSheetWeather.lines(w);
+      var first = [];
+      if (w.png) first.push(new ImageRun({data:w.png, transformation:{width:28,height:28}, type:"png"}), tx(" "));
+      first.push(tx(L.condition,{s:18}));
+      var out = [pr(first)];
+      if (L.temp) out.push(pr([tx(L.temp,{b:true,s:18})]));
+      if (L.precip) out.push(pr([tx(L.precip,{s:16,c:"7F7F7F"})]));
+      return out;
+    }
+
     function buildCallSheet(dayData) {
       var l0 = getDayLocInfo(dayData);
       var _docCat = dayData.category || "shoot_day";
@@ -8694,10 +8706,12 @@ async function generateDoc() {
           ["BREAKFAST", tv(dayData.breakfast)],
           ["LUNCH",     tv(dayData.lunch)],
         ] : []),
+        ...(dayData.weather ? [["WEATHER", weatherCell(dayData.weather)]] : []),
         ["SUNRISE",   tv(dayData.sunrise)],
         ["SUNSET",    tv(dayData.sunset)],
       ];
-      const mealRh = _docCfg.hasMeals ? [280, 268, 268, 640] : [280, 640];
+      // Row heights: the last row stretches to fill the logo block.
+      const mealRh = meals.map(function(m, i) { return i === meals.length - 1 ? 640 : i === 0 ? 280 : 268; });
       const logo = new ImageRun({data:lb, transformation:{width:96,height:96}, type:"png"});
 
       const addrRows = meals.map(([lbl,val],i) => new TableRow({height:{value:mealRh[i]}, children:[
@@ -8708,7 +8722,7 @@ async function generateDoc() {
           verticalMerge:i===0?"restart":"continue", verticalAlign:VerticalAlign.CENTER, margins:CM,
           children:i===0?[pr([logo],{a:AlignmentType.CENTER})]:[pr([tx("")])]}),
         cell([pr([tx(lbl,{s:18,c:"7F7F7F"})])], {w:C4}),
-        cell([pr([tx(val,{s:18})])], {w:C5}),
+        cell(Array.isArray(val) ? val : [pr([tx(val,{s:18})])], {w:C5}),
       ]}));
 
       // The project title, billing code and hospital cells hang off these
@@ -8895,9 +8909,14 @@ async function generateDoc() {
     // One call sheet per schedule item not excluded from call sheets (John,
     // 2026-11-28; it used to be exactly two, whatever the schedule held).
     const docTitle = docAgencyTitle("Call Sheet");
+    // Weather for each day when there is a forecast (US, within ~7 days);
+    // none = the call sheet prints as before.
+    btn.innerHTML = '<span class="sp"></span>Checking the weather...';
+    const weather = window.CallSheetWeather ? await Promise.all(sdays.map(function(sd) { return CallSheetWeather.forDay(sd); })) : [];
+    btn.innerHTML = '<span class="sp"></span>Building your call sheet...';
     const sections = [];
     sdays.forEach(function(sd, i) {
-      const day = {call_time:sd.call_time,date:sd.date,end_date:sd.end_date||"",label:sd.label,breakfast:sd.breakfast,lunch:sd.lunch,sunrise:sd.sunrise,sunset:sd.sunset,golive:sd.golive,hospital:getDayHospital(sd),loc_name:sd.loc_name,loc_id:sd.loc_id,location_id:sd.location_id,tzAbbr:dayTzAbbr(sd),excluded_crew:sd.excluded_crew||[],excluded_talent:sd.excluded_talent||[],category:sd.category||"shoot_day",f1_label:sd.f1_label||"",f3_label:sd.f3_label||"",sched_entries:sd.sched_entries||[]};
+      const day = {call_time:sd.call_time,date:sd.date,end_date:sd.end_date||"",label:sd.label,breakfast:sd.breakfast,lunch:sd.lunch,sunrise:sd.sunrise,sunset:sd.sunset,golive:sd.golive,hospital:getDayHospital(sd),loc_name:sd.loc_name,loc_id:sd.loc_id,location_id:sd.location_id,tzAbbr:dayTzAbbr(sd),excluded_crew:sd.excluded_crew||[],excluded_talent:sd.excluded_talent||[],category:sd.category||"shoot_day",f1_label:sd.f1_label||"",f3_label:sd.f3_label||"",sched_entries:sd.sched_entries||[],weather:weather[i]||null};
       const right = sd.label || ("Day " + (i + 1) + " of " + sdays.length);
       const built = buildCallSheet(day);
       sections.push({properties:pp, headers:{default:makeHeader(docTitle, right)}, children:built.first});

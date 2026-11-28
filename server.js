@@ -67,6 +67,8 @@ app.use('/api/licenses', require('./routes/licenses'));
 // Contacts: people, organizations, locations, roles (routes/v2).
 app.use('/api/v2', requireAuth, require('./routes/v2'));
 app.use('/api/account', requireAuth, require('./routes/account'));
+// Call sheet weather (US National Weather Service, US only). See routes/weather.js.
+app.use('/api/weather', requireAuth, require('./routes/weather'));
 // Client portal, PUBLIC (no requireAuth): access is by link token + optional
 // password. See routes/portal.js before changing anything here.
 app.use('/api/portal', require('./routes/portal'));
