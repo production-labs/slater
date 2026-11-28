@@ -224,7 +224,7 @@ Project | Schedule | Crew | Talent | Workback | URLs | Notes | Expenses
 ## Word Document Generation
 
 Three Word docs generated client-side:
-1. **Call Sheet** — `generateDoc()` — respects `exclude_callsheet` flag per day
+1. **Call Sheet** — `generateDoc()`. Rules (John, 2026-11-28): one call sheet per schedule item not ticked "Exclude from call sheet" (any category, meetings too; was exactly 2 before). Crew / talent / schedule tables only when they have rows (per day: declined people and people taken off that day don't count). Crew AND talent: the schedule gets its own page (agency header + table). Otherwise the schedule table goes on page 1 under the crew / talent / location table, above Invoicing. Empty times (call time, breakfast, lunch, sunrise, sunset) print "N/A", never made-up defaults. The Key Personnel block always has at least 3 rows so HOSPITAL prints. Header "[agency] Call Sheet", file "[Agency]_[Project]_Call_Sheet.docx" (`docAgencyTitle()` / `docAgencyPrefix()`; no invoicing email on file = "Please submit invoice using this code", no gap; Worktank used to be hard-coded in the header, schedule page address and file names of the call sheet and workback).
 2. **Workback** — `generateWorkback()` — excludes internal-only items
 3. **Expense Report** — `generateExpenseDoc()`
 

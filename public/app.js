@@ -5947,6 +5947,10 @@ function getAgencyLogoB64() {
 function getAgencyInfo() {
   return (window.ProjectOrgsV2 && ProjectOrgsV2.agencyInfo()) || {};
 }
+// Word doc header title and file name prefix from the project's agency
+// (2026-11-28: these said "Worktank" for every Slater user).
+function docAgencyTitle(kind) { var n = (getAgencyInfo().name || "").trim(); return n ? n + " " + kind : kind; }
+function docAgencyPrefix() { var n = (getAgencyInfo().name || "").replace(/[^a-zA-Z0-9_\- ]/g, "").trim().replace(/ /g, "_"); return n ? n + "_" : ""; }
 
 // Client company record for branding: the linked client organization (or an
 // organization with that exact name): { name, logo, ... } or null.
@@ -8152,7 +8156,7 @@ async function generateWorkback() {
     const pp = {page:{size:{width:12240,height:15840},margin:{top:720,right:720,bottom:540,left:720}}};
     const doc = new Document({sections:[{
       properties:pp,
-      headers:{default:makeHdr("Worktank Workback Schedule", data.project_title||"")},
+      headers:{default:makeHdr(docAgencyTitle("Workback Schedule"), data.project_title||"")},
       footers:{default:new Footer({children:[new Paragraph({children:[new TextRun({font:"Calibri",size:14,color:"9D9D99",text:"Powered by SLATER"})],alignment:AlignmentType.CENTER})]})},
       children:[tbl0a, sp(), tbl0, sp(), tbl1],
     }]});
@@ -8173,7 +8177,7 @@ async function generateWorkback() {
     const url=URL.createObjectURL(blob);
     const a=document.createElement("a");
     const pn=(data.project_title||"Workback").replace(/[^a-zA-Z0-9_\- ]/g,"").trim().replace(/ /g,"_");
-    a.href=url; a.download="Worktank_"+pn+"_Workback.docx";
+    a.href=url; a.download=docAgencyPrefix()+pn+"_Workback.docx";
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
     setStatus("Workback downloaded.", "ok");
@@ -8653,6 +8657,32 @@ async function generateDoc() {
       return {name:locName, address:"", notes:""};
     }
 
+    // Empty times print N/A (John, 2026-11-28), never a made-up default.
+    function tv(v) { v = String(v == null ? "" : v).trim(); return v ? upperAmPm(v) : "N/A"; }
+    // The agency block (name, address, phone) on page 1 and on the schedule page.
+    function agencyLines() {
+      var lines = [pr([tx(ag.name||"",{b:true,s:28})],{a:AlignmentType.CENTER})];
+      if (ag.address) lines.push(pr([tx(ag.address,{s:16})],{a:AlignmentType.CENTER}));
+      var csz = [ag.city||"",ag.state||""].filter(Boolean).join(", ")+(ag.zip?" "+ag.zip:"");
+      if (csz.trim()) lines.push(pr([tx(csz.trim(),{s:16})],{a:AlignmentType.CENTER}));
+      if (ag.country_label) lines.push(pr([tx(ag.country_label,{s:16})],{a:AlignmentType.CENTER}));
+      if (ag.phone) lines.push(pr([tx(ag.phone,{s:16})],{a:AlignmentType.CENTER}));
+      return lines;
+    }
+    // TIME / DESCRIPTION table: on page 1 or on its own page (buildCallSheet decides).
+    function schedTable(entries) {
+      return new Table({width:{size:10790,type:WidthType.DXA}, columnWidths:[2000,8790], rows:[
+        new TableRow({children:[
+          new TableCell({borders:lbs,width:{size:2000,type:WidthType.DXA},margins:CM,children:[pr([tx("TIME",{s:18,c:"7F7F7F"})])]}),
+          new TableCell({borders:lbs,width:{size:8790,type:WidthType.DXA},margins:CM,children:[pr([tx("DESCRIPTION",{s:18,c:"7F7F7F"})])]}),
+        ]}),
+        ...entries.map(e => new TableRow({children:[
+          new TableCell({borders:lbs,width:{size:2000,type:WidthType.DXA},margins:CM,children:[pr([tx(upperAmPm(e.time||""),{s:18})])]}),
+          new TableCell({borders:lbs,width:{size:8790,type:WidthType.DXA},margins:CM,children:[pr([tx(e.desc||"",{s:18})])]}),
+        ]})),
+      ]});
+    }
+
     function buildCallSheet(dayData) {
       var l0 = getDayLocInfo(dayData);
       var _docCat = dayData.category || "shoot_day";
@@ -8661,11 +8691,11 @@ async function generateDoc() {
       var _docF3Label = _docCat === 'other' ? (dayData.f3_label || "Wrap") : (_docCfg.f3.show ? _docCfg.f3.label : "Wrap");
       const meals = [
         ...(_docCfg.hasMeals ? [
-          ["BREAKFAST", upperAmPm(dayData.breakfast||"8:00 AM")],
-          ["LUNCH",     upperAmPm(dayData.lunch||"12:00 PM")],
+          ["BREAKFAST", tv(dayData.breakfast)],
+          ["LUNCH",     tv(dayData.lunch)],
         ] : []),
-        ["SUNRISE",   dayData.sunrise||""],
-        ["SUNSET",    dayData.sunset||""],
+        ["SUNRISE",   tv(dayData.sunrise)],
+        ["SUNSET",    tv(dayData.sunset)],
       ];
       const mealRh = _docCfg.hasMeals ? [280, 268, 268, 640] : [280, 640];
       const logo = new ImageRun({data:lb, transformation:{width:96,height:96}, type:"png"});
@@ -8673,15 +8703,7 @@ async function generateDoc() {
       const addrRows = meals.map(([lbl,val],i) => new TableRow({height:{value:mealRh[i]}, children:[
         new TableCell({borders:lbs, width:{size:C0+C1+C2,type:WidthType.DXA}, gridSpan:3,
           verticalMerge:i===0?"restart":"continue", verticalAlign:VerticalAlign.CENTER, margins:CM,
-          children:i===0?(function(){
-            var lines = [pr([tx(ag.name||"",{b:true,s:28})],{a:AlignmentType.CENTER})];
-            if (ag.address) lines.push(pr([tx(ag.address,{s:16})],{a:AlignmentType.CENTER}));
-            var csz = [ag.city||"",ag.state||""].filter(Boolean).join(", ")+(ag.zip?" "+ag.zip:"");
-            if (csz.trim()) lines.push(pr([tx(csz.trim(),{s:16})],{a:AlignmentType.CENTER}));
-            if (ag.country_label) lines.push(pr([tx(ag.country_label,{s:16})],{a:AlignmentType.CENTER}));
-            if (ag.phone) lines.push(pr([tx(ag.phone,{s:16})],{a:AlignmentType.CENTER}));
-            return lines;
-          })():[pr([tx("")])]}),
+          children:i===0?agencyLines():[pr([tx("")])]}),
         new TableCell({borders:lbs, width:{size:C3,type:WidthType.DXA},
           verticalMerge:i===0?"restart":"continue", verticalAlign:VerticalAlign.CENTER, margins:CM,
           children:i===0?[pr([logo],{a:AlignmentType.CENTER})]:[pr([tx("")])]}),
@@ -8689,7 +8711,11 @@ async function generateDoc() {
         cell([pr([tx(val,{s:18})])], {w:C5}),
       ]}));
 
-      const persRows = pr_rows.map((row,i) => new TableRow({height:{value:ph[i]}, children:[
+      // The project title, billing code and hospital cells hang off these
+      // rows: at least 3 rows, or the hospital (row 3) never printed.
+      const kpRows = pr_rows.slice();
+      while (kpRows.length < 3) kpRows.push({role:"",name:"",phone:""});
+      const persRows = kpRows.map((row,i) => new TableRow({height:{value:ph[i]||210}, children:[
         cell([pr([tx(row.role,{s:18,c:"7F7F7F"})])], {w:C0}),
         cell([pr([tx(row.name,{s:18})])], {w:C1}),
         cell([pr([tx(row.phone,{s:18})])], {w:C2}),
@@ -8718,7 +8744,7 @@ async function generateDoc() {
             children:[
               pr([tx(_docF1Label.toUpperCase(),{s:16,c:"7F7F7F"})],{a:AlignmentType.CENTER}),
               pr([
-                tx(upperAmPm(dayData.call_time||"8 AM")+(dayData.tzAbbr?" "+dayData.tzAbbr:""),{b:true,s:56,c:"262626"}),
+                tx(tv(dayData.call_time)+(dayData.tzAbbr&&String(dayData.call_time||"").trim()?" "+dayData.tzAbbr:""),{b:true,s:56,c:"262626"}),
               ],{a:AlignmentType.CENTER}),
               pr([tx((dayData.end_date && dayData.end_date !== dayData.date) ? (dayData.date||"")+" to "+(dayData.end_date||"") : (dayData.date||""),{s:18,c:"262626"})],{a:AlignmentType.CENTER}),
               pr([tx(dayData.label||"",{s:18,c:"262626"})],{a:AlignmentType.CENTER}),
@@ -8810,11 +8836,22 @@ async function generateDoc() {
         ]}),
         new TableRow({children:[
           cell([pr([tx("Billing Code:",{s:18})]),pr([tx(data.billing_code||"",{b:true,s:18})])],{w:2200}),
-          cell([pr([tx((function(){var ag=getAgencyInfo();var billingEmail=ag.billing_email||"";var agencyName=ag.name||"Agency";if(ag.invoicing_text)return ag.invoicing_text;var _kpProducer=(data.kp_cards||[]).find(function(k){return k.name&&/prod/i.test(k.role);})||(data.kp_cards||[]).find(function(k){return k.name;});return"All CREW and GEAR Vendors - Please submit invoice to "+billingEmail+" using this code no later than five (5) days after the completion of the project. The invoice must include the Deliverable Code (to the left) and reference "+(_kpProducer?_kpProducer.name:"the Producer")+" to ensure proper approval routing. Producers -- please reference your EP or Project Lead.";})(),{s:18})])],{w:8590}),
+          cell([pr([tx((function(){var ag=getAgencyInfo();var billingEmail=ag.billing_email||"";var agencyName=ag.name||"Agency";if(ag.invoicing_text)return ag.invoicing_text;var _kpProducer=(data.kp_cards||[]).find(function(k){return k.name&&/prod/i.test(k.role);})||(data.kp_cards||[]).find(function(k){return k.name;});return"All CREW and GEAR Vendors - Please submit invoice "+(billingEmail?"to "+billingEmail+" ":"")+"using this code no later than five (5) days after the completion of the project. The invoice must include the Deliverable Code (to the left) and reference "+(_kpProducer?_kpProducer.name:"the Producer")+" to ensure proper approval routing. Producers -- please reference your EP or Project Lead.";})(),{s:18})])],{w:8590}),
         ]}),
       ]});
 
-      return [tbl1,sp(),tbl2,sp(),tbl3,sp(),tbl4,sp(),tbl5];
+      // What prints follows the day (John, 2026-11-28): the crew, talent and
+      // schedule tables only when they have rows. Crew AND talent: the
+      // schedule gets its own page. Otherwise it goes on page 1, under the
+      // crew / talent table, above Invoicing.
+      const entries = (dayData.sched_entries||[]).filter(e => String(e.time||"").trim() || String(e.desc||"").trim());
+      const ownPage = cd.length > 0 && td.length > 0;
+      const first = [tbl1, sp(), tbl2];
+      if (cd.length) first.push(sp(), tbl3);
+      if (td.length) first.push(sp(), tbl4);
+      if (entries.length && !ownPage) first.push(sp(), schedTable(entries));
+      first.push(sp(), tbl5);
+      return { first: first, schedule: entries.length && ownPage ? buildSchedulePage(dayData, entries) : null };
     }
 
     function buildSchedulePage(dayData, schedEntries) {
@@ -8822,12 +8859,7 @@ async function generateDoc() {
       const hdrRow = new TableRow({height:{value:480}, children:[
         new TableCell({borders:lbs,width:{size:C0+C1+C2,type:WidthType.DXA},gridSpan:3,
           verticalAlign:VerticalAlign.CENTER,margins:CM,
-          children:[
-            pr([tx("WORKTANK",{b:true,s:28})],{a:AlignmentType.CENTER}),
-            pr([tx("400 East Pine Street, Suite 301",{s:16})],{a:AlignmentType.CENTER}),
-            pr([tx("Seattle, WA 98122",{s:16})],{a:AlignmentType.CENTER}),
-            pr([tx("206.254.0950",{s:16})],{a:AlignmentType.CENTER}),
-          ]}),
+          children:agencyLines()}),
         new TableCell({borders:lbs,width:{size:C3,type:WidthType.DXA},
           verticalAlign:VerticalAlign.CENTER,margins:CM,
           children:[pr([logo],{a:AlignmentType.CENTER})]}),
@@ -8842,48 +8874,36 @@ async function generateDoc() {
       const hdrTbl = new Table({width:{size:10790,type:WidthType.DXA},
         columnWidths:[C0,C1,C2,C3,C4+C5], rows:[hdrRow]});
 
-      const schedRows = (schedEntries||[]).map(e => new TableRow({children:[
-        new TableCell({borders:lbs,width:{size:2000,type:WidthType.DXA},margins:CM,children:[pr([tx(e.time||"",{s:18})])]}),
-        new TableCell({borders:lbs,width:{size:8790,type:WidthType.DXA},margins:CM,children:[pr([tx(e.desc||"",{s:18})])]}),
-      ]}));
-
-      const schedTbl = new Table({width:{size:10790,type:WidthType.DXA}, columnWidths:[2000,8790], rows:[
-        new TableRow({children:[
-          new TableCell({borders:lbs,width:{size:2000,type:WidthType.DXA},margins:CM,children:[pr([tx("TIME",{s:18,c:"7F7F7F"})])]}),
-          new TableCell({borders:lbs,width:{size:8790,type:WidthType.DXA},margins:CM,children:[pr([tx("DESCRIPTION",{s:18,c:"7F7F7F"})])]}),
-        ]}),
-        ...schedRows,
-      ]});
-
-      return [hdrTbl, sp(), schedTbl];
+      return [hdrTbl, sp(), schedTable(schedEntries)];
     }
 
     const pp = {page:{size:{width:12240,height:15840},margin:{top:720,right:720,bottom:540,left:720}}};
     // Build full timezone label for the location block
     var sdays = (data.schedule_days || []).filter(function(d) { return !d.exclude_callsheet; });
     if (!sdays.length) { setStatus("No schedule days to export: every day is set to Exclude from call sheet.", "err"); btn.disabled=false; btn.innerHTML=CALLSHEET_BTN_HTML; if (typeof lucide !== "undefined") lucide.createIcons(); return; }
-    var sd0 = sdays[0] || {};
-    var sd1 = sdays[1] || {};
-
-    // Zone letters for the first day's date ("PST" / "PDT", "BST", "AEDT"), daylight saving included.
-    const tzAbbr = (() => {
+    // Zone letters for each day's own date ("PST" / "PDT", "BST", "AEDT"), daylight saving included.
+    function dayTzAbbr(sd) {
       const zone = tzIana(data.timezone);
       if (!zone || !window.SlaterTZ) return "";
-      return SlaterTZ.abbr(zone, new Date((sd0.date_iso || new Date().toISOString().slice(0,10)) + "T20:00:00Z"));
-    })();
+      return SlaterTZ.abbr(zone, new Date((sd.date_iso || new Date().toISOString().slice(0,10)) + "T20:00:00Z"));
+    }
 
     function getDayHospital(sd) {
       return sd.hospital || data.hospital || "";
     }
 
-    const day1 = {call_time:sd0.call_time,date:sd0.date,end_date:sd0.end_date||"",label:sd0.label,breakfast:sd0.breakfast,lunch:sd0.lunch,sunrise:sd0.sunrise,sunset:sd0.sunset,hospital:getDayHospital(sd0),loc_name:sd0.loc_name,loc_id:sd0.loc_id,location_id:sd0.location_id,tzAbbr,excluded_crew:sd0.excluded_crew||[],excluded_talent:sd0.excluded_talent||[],category:sd0.category||"shoot_day",f1_label:sd0.f1_label||"",f3_label:sd0.f3_label||""};
-    const day2 = {call_time:sd1.call_time,date:sd1.date,end_date:sd1.end_date||"",label:sd1.label,breakfast:sd1.breakfast,lunch:sd1.lunch,sunrise:sd1.sunrise,sunset:sd1.sunset,golive:sd1.golive,hospital:getDayHospital(sd1),loc_name:sd1.loc_name,loc_id:sd1.loc_id,location_id:sd1.location_id,tzAbbr,excluded_crew:sd1.excluded_crew||[],excluded_talent:sd1.excluded_talent||[],category:sd1.category||"shoot_day",f1_label:sd1.f1_label||"",f3_label:sd1.f3_label||""};
-    const doc = new Document({sections:[
-      {properties:pp, headers:{default:makeHeader("Worktank Call Sheet", sd0.label||"Day 1 of 2")}, children:buildCallSheet(day1)},
-      {properties:pp, headers:{default:makeHeader("Worktank Call Sheet", sd0.label||"Day 1 of 2")}, children:buildSchedulePage(day1, sd0.sched_entries||[])},
-      {properties:pp, headers:{default:makeHeader("Worktank Call Sheet", sd1.label||"Day 2 of 2")}, children:buildCallSheet(day2)},
-      {properties:pp, headers:{default:makeHeader("Worktank Call Sheet", sd1.label||"Day 2 of 2")}, children:buildSchedulePage(day2, sd1.sched_entries||[])},
-    ]});
+    // One call sheet per schedule item not excluded from call sheets (John,
+    // 2026-11-28; it used to be exactly two, whatever the schedule held).
+    const docTitle = docAgencyTitle("Call Sheet");
+    const sections = [];
+    sdays.forEach(function(sd, i) {
+      const day = {call_time:sd.call_time,date:sd.date,end_date:sd.end_date||"",label:sd.label,breakfast:sd.breakfast,lunch:sd.lunch,sunrise:sd.sunrise,sunset:sd.sunset,golive:sd.golive,hospital:getDayHospital(sd),loc_name:sd.loc_name,loc_id:sd.loc_id,location_id:sd.location_id,tzAbbr:dayTzAbbr(sd),excluded_crew:sd.excluded_crew||[],excluded_talent:sd.excluded_talent||[],category:sd.category||"shoot_day",f1_label:sd.f1_label||"",f3_label:sd.f3_label||"",sched_entries:sd.sched_entries||[]};
+      const right = sd.label || ("Day " + (i + 1) + " of " + sdays.length);
+      const built = buildCallSheet(day);
+      sections.push({properties:pp, headers:{default:makeHeader(docTitle, right)}, children:built.first});
+      if (built.schedule) sections.push({properties:pp, headers:{default:makeHeader(docTitle, right)}, children:built.schedule});
+    });
+    const doc = new Document({sections:sections});
 
     let blob = await Packer.toBlob(doc);
     blob = await patchGridSpan(blob);
@@ -8891,7 +8911,7 @@ async function generateDoc() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     const pn = (data.project_title||"Call_Sheet").replace(/[^a-zA-Z0-9_\- ]/g,"").trim().replace(/ /g,"_");
-    a.href=url; a.download="Worktank_"+pn+".docx";
+    a.href=url; a.download=docAgencyPrefix()+pn+"_Call_Sheet.docx";
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
     setStatus("Call sheet downloaded successfully.", "ok");
