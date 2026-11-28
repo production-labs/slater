@@ -3,64 +3,32 @@
 // routes/weather.js). Used by generateDoc() in app.js:
 //   CallSheetWeather.forDay(scheduleDay) -> Promise<weather | null>
 //   weather = { condition, high, low, unit, precip, icon, png (Uint8Array) }
+//   CallSheetWeather.sunIcons() -> Promise<{ sunrise, sunset }> (PNG bytes or null)
 // null = no weather row on that call sheet (no location with an address, not
 // in the US, outside the ~7-day forecast, or the lookup failed / timed out).
 window.CallSheetWeather = (function () {
   'use strict';
 
-  // Colored icons, drawn here (64x64) and turned into PNGs for Word.
-  var SUN = '#FFB300', CLOUD = '#B6C2CB', CLOUD_DARK = '#8D9CA8', STORM = '#6B7C89', BLUE = '#1E88E5', ICE = '#4FC3F7', BOLT = '#FFC107';
-  function rays(cx, cy, r1, r2, color, w) {
-    var s = '';
-    for (var i = 0; i < 8; i++) {
-      var a = i * Math.PI / 4, c = Math.cos(a), n = Math.sin(a);
-      s += '<line x1="' + (cx + c * r1).toFixed(1) + '" y1="' + (cy + n * r1).toFixed(1) + '" x2="' + (cx + c * r2).toFixed(1) + '" y2="' + (cy + n * r2).toFixed(1) + '" stroke="' + color + '" stroke-width="' + w + '" stroke-linecap="round"/>';
-    }
-    return s;
-  }
-  function cloud(dx, dy, s, fill) {
-    return '<g transform="translate(' + dx + ' ' + dy + ') scale(' + s + ')" fill="' + fill + '">' +
-      '<circle cx="22" cy="34" r="10"/><circle cx="34" cy="27" r="13"/><circle cx="46" cy="35" r="9"/>' +
-      '<rect x="12" y="33" width="44" height="12" rx="6"/></g>';
-  }
-  var SVG = {
-    sun: '<circle cx="32" cy="32" r="12" fill="' + SUN + '"/>' + rays(32, 32, 18, 26, SUN, 4),
-    partly: '<circle cx="24" cy="23" r="9" fill="' + SUN + '"/>' + rays(24, 23, 13, 19, SUN, 3.2) + cloud(6, 10, 0.95, CLOUD),
-    cloudy: cloud(10, -2, 0.8, CLOUD) + cloud(0, 8, 1, CLOUD_DARK),
-    rain: cloud(0, -4, 1, CLOUD_DARK) + ['18', '30', '42'].map(function (x) {
-      return '<line x1="' + x + '" y1="48" x2="' + (x - 4) + '" y2="58" stroke="' + BLUE + '" stroke-width="4" stroke-linecap="round"/>';
-    }).join(''),
-    storm: cloud(0, -6, 1, STORM) + '<polygon points="34,36 24,50 31,50 27,62 42,45 34,45 38,36" fill="' + BOLT + '"/>',
-    snow: cloud(0, -6, 1, CLOUD) + [[18, 50], [32, 56], [46, 50]].map(function (p) {
-      return '<g stroke="' + ICE + '" stroke-width="2.6" stroke-linecap="round">' +
-        '<line x1="' + (p[0] - 5) + '" y1="' + p[1] + '" x2="' + (p[0] + 5) + '" y2="' + p[1] + '"/>' +
-        '<line x1="' + (p[0] - 2.5) + '" y1="' + (p[1] - 4.3) + '" x2="' + (p[0] + 2.5) + '" y2="' + (p[1] + 4.3) + '"/>' +
-        '<line x1="' + (p[0] + 2.5) + '" y1="' + (p[1] - 4.3) + '" x2="' + (p[0] - 2.5) + '" y2="' + (p[1] + 4.3) + '"/></g>';
-    }).join(''),
-    fog: cloud(4, -10, 0.85, CLOUD) + [[10, 44, 44], [16, 52, 40], [8, 60, 36]].map(function (l) {
-      return '<line x1="' + l[0] + '" y1="' + l[1] + '" x2="' + (l[0] + l[2]) + '" y2="' + l[1] + '" stroke="' + CLOUD_DARK + '" stroke-width="4" stroke-linecap="round"/>';
-    }).join(''),
-  };
+  // John's icons (public/weather-icons/*.png, 2026-11-28), embedded in Word
+  // as they are. Weather: sun, partly, cloudy, rain, storm, snow, fog. Also
+  // sunrise / sunset, beside those times on every call sheet.
+  var ICONS = ['sun', 'partly', 'cloudy', 'rain', 'storm', 'snow', 'fog', 'sunrise', 'sunset'];
   var pngCache = {};
   function iconPng(name) {
-    if (!SVG[name]) name = 'sun';
+    if (ICONS.indexOf(name) < 0) name = 'sun';
     if (pngCache[name]) return pngCache[name];
-    pngCache[name] = new Promise(function (resolve, reject) {
-      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">' + SVG[name] + '</svg>';
-      var img = new Image();
-      img.onload = function () {
-        var c = document.createElement('canvas'); c.width = 128; c.height = 128;
-        c.getContext('2d').drawImage(img, 0, 0, 128, 128);
-        c.toBlob(function (b) {
-          if (!b) return reject(new Error('icon'));
-          b.arrayBuffer().then(function (buf) { resolve(new Uint8Array(buf)); }, reject);
-        }, 'image/png');
-      };
-      img.onerror = function () { reject(new Error('icon')); };
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-    });
+    pngCache[name] = fetch('/weather-icons/' + name + '.png').then(function (r) {
+      if (!r.ok) throw new Error('icon ' + name);
+      return r.arrayBuffer();
+    }).then(function (buf) { return new Uint8Array(buf); });
     pngCache[name].catch(function () { delete pngCache[name]; });
     return pngCache[name];
+  }
+  // Sunrise / sunset icons for the call sheet; null when one can't be loaded
+  // (the time then prints without it).
+  function sunIcons() {
+    function get(n) { return iconPng(n).catch(function () { return null; }); }
+    return Promise.all([get('sunrise'), get('sunset')]).then(function (a) { return { sunrise: a[0], sunset: a[1] }; });
   }
 
   function todayIso() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -93,5 +61,5 @@ window.CallSheetWeather = (function () {
     return { condition: w.condition || '', temp: temp, precip: w.precip ? w.precip + (w.icon === 'snow' ? '% chance of snow' : '% chance of rain') : '' };
   }
 
-  return { forDay: forDay, lines: lines, _iconPng: iconPng, _svg: SVG };
+  return { forDay: forDay, lines: lines, sunIcons: sunIcons, _iconPng: iconPng, _icons: ICONS };
 })();

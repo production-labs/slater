@@ -8683,6 +8683,14 @@ async function generateDoc() {
       ]});
     }
 
+    // Sunrise / sunset: John's icon beside the time (public/weather-icons);
+    // an empty time is just "N/A", no icon.
+    let sunIco = {};
+    function sunCell(val, png) {
+      const t = tv(val);
+      if (t === "N/A" || !png) return t;
+      return [pr([new ImageRun({data:png, transformation:{width:20,height:20}, type:"png"}), tx(" "), tx(t,{s:18})])];
+    }
     // WEATHER cell (callsheet-weather.js): colored icon + conditions, high / low, chance of rain.
     function weatherCell(w) {
       var L = CallSheetWeather.lines(w);
@@ -8707,8 +8715,8 @@ async function generateDoc() {
           ["LUNCH",     tv(dayData.lunch)],
         ] : []),
         ...(dayData.weather ? [["WEATHER", weatherCell(dayData.weather)]] : []),
-        ["SUNRISE",   tv(dayData.sunrise)],
-        ["SUNSET",    tv(dayData.sunset)],
+        ["SUNRISE",   sunCell(dayData.sunrise, sunIco.sunrise)],
+        ["SUNSET",    sunCell(dayData.sunset, sunIco.sunset)],
       ];
       // Row heights: the last row stretches to fill the logo block.
       const mealRh = meals.map(function(m, i) { return i === meals.length - 1 ? 640 : i === 0 ? 280 : 268; });
@@ -8913,6 +8921,7 @@ async function generateDoc() {
     // none = the call sheet prints as before.
     btn.innerHTML = '<span class="sp"></span>Checking the weather...';
     const weather = window.CallSheetWeather ? await Promise.all(sdays.map(function(sd) { return CallSheetWeather.forDay(sd); })) : [];
+    sunIco = window.CallSheetWeather ? await CallSheetWeather.sunIcons() : {};
     btn.innerHTML = '<span class="sp"></span>Building your call sheet...';
     const sections = [];
     sdays.forEach(function(sd, i) {
