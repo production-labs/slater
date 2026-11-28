@@ -147,9 +147,9 @@
         el('div', null, side))));
     }
     if (d.updates.length) add(body, updatesSection(d));
+    add(body, deliverablesSection(d)); // above Send files (John, 2026-11-28)
     var files = filesSection(d, uploader);
     if (files) add(body, files);
-    add(body, deliverablesSection(d));
     add(app, body);
 
     add(app, el('footer', null, el('div', { class: 'wrap' }, el('div', { class: 'foot-txt' },
