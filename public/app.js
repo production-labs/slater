@@ -8618,7 +8618,7 @@ async function generateDoc() {
     const ph = [220, 80, 210, 210];
 
     function cell(ch,o={}) { return new TableCell({borders:lbs, width:o.w?{size:o.w,type:WidthType.DXA}:undefined, gridSpan:o.span, verticalMerge:o.vm, verticalAlign:o.va||VerticalAlign.TOP, shading:o.sh, margins:CM, children:ch}); }
-    function tx(str,o={}) { return new TextRun({text:str||"", bold:o.b, size:o.s||20, color:o.c, font:"Calibri"}); }
+    function tx(str,o={}) { return new TextRun({text:str||"", bold:o.b, size:o.s||20, color:o.c, font:"Calibri", position:o.pos}); }
     function pr(runs,o={}) { return new Paragraph({alignment:o.a||AlignmentType.LEFT, children:Array.isArray(runs)?runs:[runs]}); }
     function mc(w) { return new TableCell({borders:lbs, width:{size:w,type:WidthType.DXA}, verticalMerge:"continue", margins:CM, children:[pr([tx("")])]}); }
     function sp() { return new Paragraph({spacing:{before:60,after:60}, children:[new TextRun("")]}); }
@@ -8689,14 +8689,18 @@ async function generateDoc() {
     function sunCell(val, png) {
       const t = tv(val);
       if (t === "N/A" || !png) return t;
-      return [pr([new ImageRun({data:png, transformation:{width:20,height:20}, type:"png"}), tx(" "), tx(t,{s:18})])];
+      // Word puts text on the picture's bottom edge: raise it 4pt (position is
+      // in half-points) so it sits at the icon's middle.
+      return [pr([new ImageRun({data:png, transformation:{width:20,height:20}, type:"png"}), tx(" ",{s:18,pos:"8"}), tx(t,{s:18,pos:"8"})])];
     }
     // WEATHER cell (callsheet-weather.js): colored icon + conditions, high / low, chance of rain.
     function weatherCell(w) {
       var L = CallSheetWeather.lines(w);
       var first = [];
-      if (w.png) first.push(new ImageRun({data:w.png, transformation:{width:28,height:28}, type:"png"}), tx(" "));
-      first.push(tx(L.condition,{s:18}));
+      // Raised 7pt to the icon's middle (see sunCell).
+      const pos = w.png ? "14" : undefined;
+      if (w.png) first.push(new ImageRun({data:w.png, transformation:{width:28,height:28}, type:"png"}), tx(" ",{s:18,pos:pos}));
+      first.push(tx(L.condition,{s:18,pos:pos}));
       var out = [pr(first)];
       if (L.temp) out.push(pr([tx(L.temp,{b:true,s:18})]));
       if (L.precip) out.push(pr([tx(L.precip,{s:16,c:"7F7F7F"})]));
