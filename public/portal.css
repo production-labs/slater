@@ -184,6 +184,14 @@ section + section{border-top:1px solid var(--line-soft)}
 /* Deliverables */
 .deliv{background:var(--card);border:1px dashed var(--line);border-radius:var(--radius);padding:28px;text-align:center}
 .deliv-txt{font-size:13px;color:var(--ink-3)}
+.deliv-list{display:flex;flex-direction:column;gap:10px}
+.deliv-item{display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;text-decoration:none;transition:border-color .15s}
+.deliv-item:hover{border-color:var(--accent-mid)}
+.deliv-ico{width:36px;height:36px;border-radius:8px;flex-shrink:0;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600}
+.deliv-text{min-width:0;flex:1}
+.deliv-name{font-size:15px;font-weight:600;color:var(--ink)}
+.deliv-sub{font-size:12px;color:var(--ink-4);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deliv-open{flex-shrink:0;font-size:13px;font-weight:600;color:#fff;background:var(--accent);border-radius:7px;padding:8px 16px}
 
 footer{border-top:1px solid var(--line);margin-top:20px;padding:22px 0 34px;text-align:center}
 .foot-txt{font-size:11px;color:var(--ink-4)}

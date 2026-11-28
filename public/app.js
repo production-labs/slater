@@ -3983,6 +3983,8 @@ function addUrl(data) {
       '<label class="url-portal"><input type="checkbox" id="' + id + '_portal"' + (data.visible_to_client === true ? ' checked' : '') + ' onchange="urlPortalToggled(\'' + id + '\')"> Show on client portal</label>' +
       '<label class="url-wb-row" id="' + id + '_wbrow"' + (data.visible_to_client === true ? '' : ' style="display:none"') + '>Show beside workback item ' +
         '<span class="select-wrap"><select id="' + id + '_wb" onfocus="urlWbFill(\'' + id + '\')" onmousedown="urlWbFill(\'' + id + '\')" onchange="if(window.PortalAdmin)PortalAdmin.urlsChanged()"></select></span></label>' +
+      '<label class="url-portal url-deliv-row" id="' + id + '_delivrow"' + (data.visible_to_client === true ? '' : ' style="display:none"') + ' title="Shows in the portal\'s Deliverables section, where your client looks for the finished files">' +
+        '<input type="checkbox" id="' + id + '_deliv"' + (data.deliverable === true ? ' checked' : '') + ' onchange="if(window.PortalAdmin)PortalAdmin.urlsChanged()"> Final deliverable</label>' +
     '</div>';
   document.getElementById("url-list").appendChild(el);
   urlWbFill(id, typeof data.wb_item_uuid === "string" ? data.wb_item_uuid : "");
@@ -3990,8 +3992,7 @@ function addUrl(data) {
 
 function urlPortalToggled(id) {
   const on = !!(document.getElementById(id+"_portal")||{}).checked;
-  const row = document.getElementById(id+"_wbrow");
-  if (row) row.style.display = on ? "" : "none";
+  [id+"_wbrow", id+"_delivrow"].forEach(function(r) { const row = document.getElementById(r); if (row) row.style.display = on ? "" : "none"; });
   if (window.PortalAdmin) PortalAdmin.urlsChanged();
 }
 
@@ -4098,6 +4099,7 @@ function getUrls() {
       collapsed: fields ? fields.classList.contains("collapsed") : false,
       visible_to_client: !!(document.getElementById(id+"_portal")||{}).checked,
       wb_item_uuid: ((document.getElementById(id+"_wb")||{}).value||""),
+      deliverable: !!(document.getElementById(id+"_deliv")||{}).checked,
     };
   }).filter(function(u) { return u.url || u.name; });
 }

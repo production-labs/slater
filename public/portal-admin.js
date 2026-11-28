@@ -618,7 +618,7 @@
         h += '<div class="pa-shared">' +
           '<div class="pa-shared-name">' + esc(l.name || l.url) + '</div>' +
           (l.name && l.url ? '<div class="pa-shared-url">' + esc(l.url) + '</div>' : '') +
-          '<div class="pa-shared-where">' + (item ? 'Beside &ldquo;' + esc(item) + '&rdquo;' : 'Links list only') + '</div></div>';
+          '<div class="pa-shared-where">' + [l.deliverable ? 'Deliverables' : '', item ? 'Beside &ldquo;' + esc(item) + '&rdquo;' : '', !l.deliverable && !item ? 'Links list only' : ''].filter(Boolean).join(' &middot; ') + '</div></div>';
       });
       h += '<div class="pa-actions pa-actions-left"><button class="lb" data-pa="urls">Go to URLs</button></div>';
     } else {

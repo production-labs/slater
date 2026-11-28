@@ -149,17 +149,35 @@
     if (d.updates.length) add(body, updatesSection(d));
     var files = filesSection(d, uploader);
     if (files) add(body, files);
-    add(body, el('section', null,
-      el('div', { class: 'sec-head' },
-        el('div', { class: 'sec-title' }, 'Deliverables'),
-        d.key_date ? el('div', { class: 'sec-aside' }, 'Expected ' + fmt(d.key_date)) : null),
-      el('div', { class: 'deliv' }, el('div', { class: 'deliv-txt' }, 'Your producer will share final files through a link on this page'))));
+    add(body, deliverablesSection(d));
     add(app, body);
 
     add(app, el('footer', null, el('div', { class: 'wrap' }, el('div', { class: 'foot-txt' },
       [d.client.name ? 'Project portal for ' + d.client.name : 'Project portal',
        d.producer.name ? 'Produced by ' + d.producer.name : null,
        'Powered by Slater'].filter(Boolean).join('  ·  ')))));
+  }
+
+  // Deliverables (2026-11-28): links the producer ticked "Final deliverable"
+  // on the URLs tab. None yet: the expected date and a short note.
+  function deliverablesSection(d) {
+    var list = d.deliverables || [];
+    var head = el('div', { class: 'sec-head' },
+      el('div', { class: 'sec-title' }, 'Deliverables'),
+      !list.length && d.key_date ? el('div', { class: 'sec-aside' }, 'Expected ' + fmt(d.key_date)) : null);
+    if (!list.length) {
+      return el('section', null, head,
+        el('div', { class: 'deliv' }, el('div', { class: 'deliv-txt' }, 'Your final files will appear here when they\'re ready')));
+    }
+    return el('section', null, head, el('div', { class: 'deliv-list' }, list.map(function (l) {
+      var host = ''; try { host = new URL(l.url).hostname.replace(/^www\./, ''); } catch (_) {}
+      return el('a', ext(l.url, { class: 'deliv-item' }),
+        el('div', { class: 'deliv-ico' }, '↓'),
+        el('div', { class: 'deliv-text' },
+          el('div', { class: 'deliv-name' }, l.name),
+          el('div', { class: 'deliv-sub' }, l.notes || host)),
+        el('div', { class: 'deliv-open' }, 'Open'));
+    })));
   }
 
   function masthead(d) {

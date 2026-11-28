@@ -77,6 +77,8 @@ async function main() {
       { name: 'SECRET_HIDDEN_LINK', url: 'https://example.com/budget', wb_item_uuid: 'w-client' },
       { name: 'Rough cut', url: 'https://f.io/abc', visible_to_client: true, wb_item_uuid: 'w-internal' },
       { name: 'SECRET_JS_LINK', url: 'javascript:alert(1)', visible_to_client: true },
+      { name: 'Final cut', url: 'https://f.io/final', notes: 'Frame.io', visible_to_client: true, deliverable: true },
+      { name: 'SECRET_DELIV_NOT_SHARED', url: 'https://f.io/nope', deliverable: true },
     ],
   };
   const mkProject = async (key, d) => (await db.query(
@@ -119,7 +121,7 @@ async function main() {
     ['SECRET_', 'SecretOwner', '5:45', '7:00 AM', 'password', 'sday_', 'budget', 'javascript:', 'w-internal', 'w-na', String(userId) + ',']
       .forEach(x => assert(s.indexOf(x) === -1, 'leaked "' + x + '"'));
     assert(!('crew' in payload) && !('talent' in payload) && !('expenses' in payload) && !('notes' in payload), 'unexpected keys ' + Object.keys(payload));
-    assert(JSON.stringify(Object.keys(payload).sort()) === JSON.stringify(['client', 'key_date', 'links', 'producer', 'project', 'schedule', 'sent', 'team', 'timeline', 'updates', 'uploads', 'venues', 'waiting']), 'top-level keys ' + Object.keys(payload).sort());
+    assert(JSON.stringify(Object.keys(payload).sort()) === JSON.stringify(['client', 'deliverables', 'key_date', 'links', 'producer', 'project', 'schedule', 'sent', 'team', 'timeline', 'updates', 'uploads', 'venues', 'waiting']), 'top-level keys ' + Object.keys(payload).sort());
   });
 
   await step('client not attending in person: no location or venue; address-less locations are never venues', async () => {
@@ -202,6 +204,9 @@ async function main() {
     assert(p.venues.length === 1 && p.venues[0].city_line === 'Seattle, WA 98104', 'venue ' + JSON.stringify(p.venues));
     assert(p.links.length === 2 && p.links[0].url === 'https://example.com/script' && p.links[1].url === 'https://f.io/abc', 'links ' + JSON.stringify(p.links));
     assert(p.links.every(l => JSON.stringify(Object.keys(l).sort()) === '["name","notes","url"]'), 'link keys ' + JSON.stringify(p.links));
+    // Final deliverable: in deliverables, not repeated in links; not shared = not sent at all.
+    assert(JSON.stringify(p.deliverables) === JSON.stringify([{ name: 'Final cut', url: 'https://f.io/final', notes: 'Frame.io' }]), 'deliverables ' + JSON.stringify(p.deliverables));
+    assert(!JSON.stringify(p).includes('f.io/nope') && !JSON.stringify(p).includes('SECRET_DELIV'), 'unshared deliverable leaked');
     assert(JSON.stringify(p.waiting[0].links) === JSON.stringify([{ name: 'Script V2', url: 'https://example.com/script' }]), 'review link beside item ' + JSON.stringify(p.waiting[0].links));
     assert(p.team.length === 2 && p.team[1].email === '', 'bad email dropped: ' + JSON.stringify(p.team));
     assert(p.updates.length === 2 && p.updates[0].body.startsWith('Script V2'), 'updates newest first');
@@ -292,7 +297,9 @@ async function main() {
     const t = await page.$eval('#app', e => e.textContent);
     ['Q4 Summit', 'New Frontier Firm', 'Produced by Worktank', 'Waiting on you', 'Approve Script V2', 'Project timeline',
      'What happens when', 'Live Event', 'Your team', 'John McDonald', 'Links', 'Script V2', 'Venue', 'Smith Tower',
-     'Latest update', 'Earlier updates (1)', 'Deliverables'].forEach(x => assert(t.indexOf(x) !== -1, 'missing "' + x + '"'));
+     'Latest update', 'Earlier updates (1)', 'Deliverables', 'Final cut'].forEach(x => assert(t.indexOf(x) !== -1, 'missing "' + x + '"'));
+    const deliv = await page.$$eval('.deliv-item', as => as.map(a => a.href + '|' + a.rel + '|' + a.textContent));
+    assert(deliv.length === 1 && deliv[0] === 'https://f.io/final|noopener noreferrer|↓Final cutFrame.ioOpen', 'deliverable card ' + deliv);
     assert(t.indexOf('<img src=x') !== -1, 'markup in a name should show as text');
     assert(await page.evaluate(() => window.__xss === undefined), 'XSS ran');
     assert(await page.$eval('.brand-logo img', i => i.naturalWidth === 1), 'client logo');

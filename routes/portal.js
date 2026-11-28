@@ -316,10 +316,13 @@ function buildPayload(row, extra) {
   // put a review link beside its workback item; it isn't sent in `links`.
   const sharedLinks = (Array.isArray(data.urls) ? data.urls : [])
     .filter(u => u && u.visible_to_client === true)
-    .map(u => ({ name: str(u.name, 200), url: safeUrl(u.url), notes: str(u.notes, 300), wb: str(u.wb_item_uuid, 100) }))
+    .map(u => ({ name: str(u.name, 200), url: safeUrl(u.url), notes: str(u.notes, 300), wb: str(u.wb_item_uuid, 100), deliv: u.deliverable === true }))
     .filter(u => u.url)
     .map(u => Object.assign(u, { name: u.name || new URL(u.url).hostname }));
-  const links = sharedLinks.map(u => ({ name: u.name, url: u.url, notes: u.notes }));
+  // "Final deliverable" links (2026-11-28) go in the Deliverables section
+  // instead of the Links card, so the same link isn't listed twice.
+  const links = sharedLinks.filter(u => !u.deliv).map(u => ({ name: u.name, url: u.url, notes: u.notes }));
+  const deliverables = sharedLinks.filter(u => u.deliv).map(u => ({ name: u.name, url: u.url, notes: u.notes }));
 
   // Files the client sent (step 6b). The item a file was sent for is named
   // only if the client can still see that item; its uuid is never sent here.
@@ -371,6 +374,7 @@ function buildPayload(row, extra) {
       .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0),
     team,
     links,
+    deliverables,
     venues,
     updates: (extra.updates || []).map(u => ({ author: str(u.author_name, 200), body: str(u.body, 10000), at: u.created_at })),
     // The starred date (Main event / Post Production due date), else the last date.
