@@ -104,6 +104,20 @@
     .gen-form input[type=number] { width: 72px; }
     .gen-form input[type=date] { width: 150px; }
     .gen-form input[type=date]::-webkit-calendar-picker-indicator { filter: invert(1); }
+    .table-search {
+      padding: 6px 10px;
+      border: 1px solid #2E2E2E;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: inherit;
+      background: #222222;
+      color: #F7F5EF;
+      outline: none;
+      width: 220px;
+      transition: border-color .15s;
+    }
+    .table-search:focus { border-color: #FF4D00; }
+    .table-search::placeholder { color: #6E747B; }
     .btn {
       padding: 8px 18px;
       border: none;
@@ -423,6 +437,7 @@
     <div class="section">
       <div class="section-header">
         <h2>Licenses</h2>
+        <input type="text" id="licenses-search" class="table-search" placeholder="Search key, plan, user...">
       </div>
       <div class="table-wrap">
         <table>
@@ -535,17 +550,32 @@
     }
 
     // Load licenses
+    var allLicenses = [];
     async function loadLicenses() {
       var tbody = document.getElementById('licenses-tbody');
       try {
         var r = await fetch('/api/admin/licenses');
         if (!r.ok) throw new Error('Failed');
-        var rows = await r.json();
-        if (rows.length === 0) {
-          tbody.innerHTML = '<tr class="empty-row"><td colspan="7">No licenses found</td></tr>';
-          return;
-        }
-        tbody.innerHTML = rows.map(function(l) {
+        allLicenses = await r.json();
+        renderLicenses();
+      } catch (e) {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="7">Error loading licenses</td></tr>';
+      }
+    }
+
+    function renderLicenses() {
+      var tbody = document.getElementById('licenses-tbody');
+      var q = (document.getElementById('licenses-search').value || '').trim().toLowerCase();
+      var rows = !q ? allLicenses : allLicenses.filter(function(l) {
+        return [l.key, l.plan, l.user_name, l.user_email].some(function(f) {
+          return f && f.toLowerCase().indexOf(q) !== -1;
+        });
+      });
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="7">' + (allLicenses.length === 0 ? 'No licenses found' : 'No matching licenses') + '</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(function(l) {
           var rowClass = isExpired(l.expires_at) ? ' class="expired"' : '';
           var userCell = l.user_email
             ? (l.user_name ? l.user_name + '<br><span class="muted">' + l.user_email + '</span>' : l.user_email)
@@ -561,9 +591,6 @@
             '<td><button class="btn btn-danger" onclick="revokeLicense(' + l.id + ', \'' + l.key.replace(/'/g, '') + '\')">Revoke</button></td>' +
             '</tr>';
         }).join('');
-      } catch (e) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="7">Error loading licenses</td></tr>';
-      }
     }
 
     async function generateKeys() {
@@ -812,6 +839,7 @@
     loadStats();
     loadUsers();
     loadLicenses();
+    document.getElementById('licenses-search').addEventListener('input', renderLicenses);
     if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
       document.getElementById('dev-tools-section').style.display = 'block';
     }
