@@ -137,7 +137,7 @@ users (id, email, password_hash, name, dba, phone, timezone, logo, license_id, l
 projects (id, key, label, data JSONB, owner_id, created_at, updated_at, agency_org_id, client_org_id)
 receipts (id, project_key, expense_index, image_data, owner_id, created_at)
 sessions (sid, sess, expire)
-licenses (id, key, email, plan, max_devices, activated_at, expires_at, created_at)
+licenses (id, key, email, plan, max_devices, activated_at, expires_at, created_at, notes, sent_on)   -- notes/sent_on: admin-only "who has this key" (2026-11-30)
 license_devices (id, license_id, device_fingerprint, user_agent, last_seen, created_at)
 password_reset_tokens (id, user_id, token, expires_at, used_at, created_at)
 
@@ -309,6 +309,7 @@ JSZip XML patch in `generateWorkback()` is critical — injects gridSpan attribu
 ### Admin Dashboard
 - At `/admin` protected by ADMIN_SECRET
 - Generate keys, manage users and licenses
+- License notes (John, 2026-11-30): "Sent to / notes" column in the Licenses table (click Edit / + Add note: free text + Sent date, which fills in today when a note is first typed). The Generate form has a notes box that goes on every key in that batch (Sent = today). Unused keys with a note show "Not registered yet" instead of "Unassigned"; the search box searches notes. `PATCH /api/admin/licenses/:id {notes, sent_on}`. Columns added to production 2026-11-30 (backup `~/slater-db-backups/pre-license-notes-20261130-212410.sql`)
 
 ### Account: Download my data / Delete account (My Info > Your data)
 - Built 2026-11-07 (`public/account.js`, `routes/account.js`). Download = .zip (importable backup JSON, CSVs, receipt images, account.json). Delete = password re-entered; removes everything incl. portal files in R2; retires the license key. Pause / Cancel come with Paddle (not built).

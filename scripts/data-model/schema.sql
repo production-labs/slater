@@ -583,3 +583,15 @@ CREATE TABLE IF NOT EXISTS portal_recipients (
   PRIMARY KEY (project_id, email)
 );
 
+
+
+-- ------------------------------------------------------------
+-- LICENSES: additions (2026-11-30). Admin-only record of who a
+-- key was handed to, so a key that hasn't been used to register
+-- yet isn't just "Unassigned". notes = free text ("Sarah K.,
+-- Worktank"); sent_on = the day it was handed out (the admin page
+-- fills in today when a note is first added; editable).
+-- ------------------------------------------------------------
+ALTER TABLE licenses
+  ADD COLUMN IF NOT EXISTS notes TEXT,
+  ADD COLUMN IF NOT EXISTS sent_on DATE;

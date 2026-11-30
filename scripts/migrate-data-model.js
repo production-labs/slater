@@ -32,13 +32,16 @@ const FINGERPRINTS = {
   users:    `SELECT COUNT(*)::int AS n, md5(COALESCE(string_agg(id || ':' || email || ':' || COALESCE(name,'') || ':' || COALESCE(password_hash,''), ',' ORDER BY id), '')) AS h FROM users`,
   projects: `SELECT COUNT(*)::int AS n, md5(COALESCE(string_agg(id || ':' || COALESCE(data::text,''), ',' ORDER BY id), '')) AS h FROM projects`,
   receipts: `SELECT COUNT(*)::int AS n, '' AS h FROM receipts`,
-  licenses: `SELECT COUNT(*)::int AS n, md5(COALESCE(string_agg(l::text, ',' ORDER BY l.id), '')) AS h FROM licenses l`,
+  // Original columns only (notes / sent_on were added 2026-11-30 and would
+  // change l::text on the run that adds them).
+  licenses: `SELECT COUNT(*)::int AS n, md5(COALESCE(string_agg(concat_ws('|', l.id, l.key, l.email, l.plan, l.max_devices, l.activated_at, l.expires_at, l.created_at), ',' ORDER BY l.id), '')) AS h FROM licenses l`,
 };
 
 // Expected column additions to existing tables. Anything else changing is a failure.
 const EXPECTED_NEW_COLUMNS = {
   users: ['default_organization_id', 'default_country'],
   projects: ['agency_org_id', 'client_org_id'],
+  licenses: ['notes', 'sent_on'],
 };
 
 const NEW_TABLES = ['roles', 'organizations', 'contacts', 'contact_roles', 'locations', 'deleted_records',

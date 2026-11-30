@@ -164,7 +164,7 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
 app.get('/api/admin/licenses', requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT l.*, COUNT(ld.id) as device_count,
+      SELECT l.*, to_char(l.sent_on, 'YYYY-MM-DD') as sent_on, COUNT(ld.id) as device_count,
              u.email as user_email, u.name as user_name
       FROM licenses l
       LEFT JOIN license_devices ld ON l.id = ld.license_id
@@ -183,6 +183,8 @@ app.post('/api/admin/licenses/generate', requireAdmin, async (req, res) => {
     var plan = req.body.plan || 'beta';
     var max_devices = req.body.max_devices || 3;
     var expires_at = req.body.expires_at;
+    var notes = cleanLicenseNotes(req.body.notes);
+    var sent_on = notes ? cleanIsoDate(req.body.sent_on) : null;
     var generateKey = function() {
       var seg = function() { return crypto.randomBytes(2).toString('hex').toUpperCase(); };
       return 'SLTR-' + seg() + seg() + '-' + seg() + seg() + '-' + seg() + seg();
@@ -191,12 +193,37 @@ app.post('/api/admin/licenses/generate', requireAdmin, async (req, res) => {
     for (var i = 0; i < Math.min(count, 50); i++) {
       var key = generateKey();
       await pool.query(
-        'INSERT INTO licenses (key, plan, max_devices, expires_at) VALUES ($1, $2, $3, $4)',
-        [key, plan, max_devices, expires_at || null]
+        'INSERT INTO licenses (key, plan, max_devices, expires_at, notes, sent_on) VALUES ($1, $2, $3, $4, $5, $6)',
+        [key, plan, max_devices, expires_at || null, notes, sent_on]
       );
       keys.push(key);
     }
     res.json({ keys: keys });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Who a key was handed to (admin-only notes + the day it was sent).
+function cleanLicenseNotes(v) {
+  if (typeof v !== 'string') return null;
+  v = v.trim().slice(0, 1000);
+  return v || null;
+}
+function cleanIsoDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  var d = new Date(v + 'T00:00:00Z');
+  return isNaN(d) || d.toISOString().slice(0, 10) !== v ? null : v;
+}
+
+app.patch('/api/admin/licenses/:id', requireAdmin, async (req, res) => {
+  try {
+    var notes = cleanLicenseNotes(req.body.notes);
+    var sent_on = cleanIsoDate(req.body.sent_on);
+    var r = await pool.query(
+      "UPDATE licenses SET notes = $1, sent_on = $2 WHERE id = $3 RETURNING id, notes, to_char(sent_on, 'YYYY-MM-DD') AS sent_on",
+      [notes, sent_on, req.params.id]
+    );
+    if (!r.rows.length) return res.status(404).json({ error: 'License not found' });
+    res.json(r.rows[0]);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

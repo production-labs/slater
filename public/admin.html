@@ -104,6 +104,26 @@
     .gen-form input[type=number] { width: 72px; }
     .gen-form input[type=date] { width: 150px; }
     .gen-form input[type=date]::-webkit-calendar-picker-indicator { filter: invert(1); }
+    .gen-form input.gen-notes { width: 280px; }
+    td.lic-notes { min-width: 200px; max-width: 320px; }
+    .lic-note-text { white-space: pre-wrap; word-break: break-word; }
+    .lic-note-sent { color: #6E747B; font-size: 12px; margin-top: 2px; }
+    .lic-note-edit { background: none; border: none; padding: 0; margin-top: 4px; color: #6E747B; font-size: 12px; font-family: inherit; cursor: pointer; text-decoration: underline; }
+    .lic-note-edit:hover { color: #FF4D00; }
+    .lic-note-form { display: flex; flex-direction: column; gap: 6px; }
+    .lic-note-form textarea, .lic-note-form input {
+      padding: 6px 8px; border: 1px solid #2E2E2E; border-radius: 6px; font-size: 13px; font-family: inherit;
+      background: #222222; color: #F7F5EF; outline: none;
+    }
+    .lic-note-form textarea { min-height: 52px; resize: vertical; }
+    .lic-note-form textarea:focus, .lic-note-form input:focus { border-color: #FF4D00; }
+    .lic-note-form input[type=date] { width: 150px; }
+    .lic-note-form input[type=date]::-webkit-calendar-picker-indicator { filter: invert(1); }
+    .lic-note-form .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .lic-note-form .btn { padding: 5px 12px; font-size: 12px; }
+    .btn-ghost { background: transparent; color: #F7F5EF; border: 1px solid #3C3C3C; }
+    .btn-ghost:hover { border-color: #6E747B; }
+    .lic-note-form label { font-size: 11px; color: #6E747B; text-transform: uppercase; letter-spacing: 0.05em; }
     .table-search {
       padding: 6px 10px;
       border: 1px solid #2E2E2E;
@@ -398,6 +418,10 @@
             <label>Expires (optional)</label>
             <input type="date" id="gen-expires">
           </div>
+          <div class="field">
+            <label>Sent to / notes (optional)</label>
+            <input type="text" id="gen-notes" class="gen-notes" maxlength="1000" placeholder="e.g. Sarah K., Worktank">
+          </div>
           <button class="btn btn-primary" onclick="generateKeys()">Generate</button>
         </div>
         <div class="gen-results" id="gen-results">
@@ -438,7 +462,7 @@
     <div class="section">
       <div class="section-header">
         <h2>Licenses</h2>
-        <input type="text" id="licenses-search" class="table-search" placeholder="Search key, plan, user...">
+        <input type="text" id="licenses-search" class="table-search" placeholder="Search key, plan, user, notes...">
       </div>
       <div class="table-wrap">
         <table>
@@ -447,6 +471,7 @@
               <th>Key</th>
               <th>Plan</th>
               <th>User</th>
+              <th>Sent to / notes</th>
               <th>Devices</th>
               <th>Expires</th>
               <th>Created</th>
@@ -454,7 +479,7 @@
             </tr>
           </thead>
           <tbody id="licenses-tbody">
-            <tr class="empty-row"><td colspan="7">Loading...</td></tr>
+            <tr class="empty-row"><td colspan="8">Loading...</td></tr>
           </tbody>
         </table>
       </div>
@@ -573,7 +598,7 @@
         allLicenses = await r.json();
         renderLicenses();
       } catch (e) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="7">Error loading licenses</td></tr>';
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="8">Error loading licenses</td></tr>';
       }
     }
 
@@ -581,24 +606,25 @@
       var tbody = document.getElementById('licenses-tbody');
       var q = (document.getElementById('licenses-search').value || '').trim().toLowerCase();
       var rows = !q ? allLicenses : allLicenses.filter(function(l) {
-        return [l.key, l.plan, l.user_name, l.user_email].some(function(f) {
+        return [l.key, l.plan, l.user_name, l.user_email, l.notes].some(function(f) {
           return f && f.toLowerCase().indexOf(q) !== -1;
         });
       });
       if (rows.length === 0) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="7">' + (allLicenses.length === 0 ? 'No licenses found' : 'No matching licenses') + '</td></tr>';
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="8">' + (allLicenses.length === 0 ? 'No licenses found' : 'No matching licenses') + '</td></tr>';
         return;
       }
       tbody.innerHTML = rows.map(function(l) {
           var rowClass = isExpired(l.expires_at) ? ' class="expired"' : '';
           var userCell = l.user_email
-            ? (l.user_name ? l.user_name + '<br><span class="muted">' + l.user_email + '</span>' : l.user_email)
-            : '<span class="muted">Unassigned</span>';
+            ? (l.user_name ? escHtml(l.user_name) + '<br><span class="muted">' + escHtml(l.user_email) + '</span>' : escHtml(l.user_email))
+            : '<span class="muted">' + (l.notes ? 'Not registered yet' : 'Unassigned') + '</span>';
           var devCell = (l.device_count || 0) + ' / ' + (l.max_devices || 3);
           return '<tr' + rowClass + '>' +
             '<td class="mono">' + l.key + '</td>' +
             '<td>' + planBadge(l.plan) + '</td>' +
             '<td>' + userCell + '</td>' +
+            '<td class="lic-notes" id="lic-notes-' + l.id + '">' + licNotesView(l) + '</td>' +
             '<td>' + devCell + '</td>' +
             '<td class="muted">' + fmtDate(l.expires_at) + '</td>' +
             '<td class="muted">' + fmtDate(l.created_at) + '</td>' +
@@ -607,17 +633,99 @@
         }).join('');
     }
 
+    // ---- License notes: who a key was handed to, and when ----
+
+    function todayIso() {
+      var d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    // 'YYYY-MM-DD' -> 11/30/26 (no Date parsing, so no time zone shift).
+    function fmtIsoDay(s) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+      return m ? (+m[2]) + '/' + (+m[3]) + '/' + m[1].slice(2) : '';
+    }
+
+    function findLicense(id) {
+      return allLicenses.find(function(l) { return l.id === id; });
+    }
+
+    function licNotesView(l) {
+      var html = '';
+      if (l.notes) html += '<div class="lic-note-text">' + escHtml(l.notes) + '</div>';
+      if (l.sent_on) html += '<div class="lic-note-sent">Sent ' + fmtIsoDay(l.sent_on) + '</div>';
+      html += '<button class="lic-note-edit" onclick="editLicenseNotes(' + l.id + ')">' + (l.notes || l.sent_on ? 'Edit' : '+ Add note') + '</button>';
+      return html;
+    }
+
+    function editLicenseNotes(id) {
+      var l = findLicense(id);
+      var cell = document.getElementById('lic-notes-' + id);
+      if (!l || !cell) return;
+      cell.innerHTML =
+        '<div class="lic-note-form">' +
+          '<textarea id="lic-notes-input-' + id + '" maxlength="1000" placeholder="Who has this key? e.g. Sarah K., Worktank">' + escHtml(l.notes || '') + '</textarea>' +
+          '<div class="row"><label for="lic-sent-input-' + id + '">Sent</label>' +
+          '<input type="date" id="lic-sent-input-' + id + '" value="' + escHtml(l.sent_on || '') + '"></div>' +
+          '<div class="row">' +
+            '<button class="btn btn-primary" onclick="saveLicenseNotes(' + id + ')">Save</button>' +
+            '<button class="btn btn-ghost" onclick="cancelLicenseNotes(' + id + ')">Cancel</button>' +
+          '</div>' +
+        '</div>';
+      var ta = document.getElementById('lic-notes-input-' + id);
+      var dt = document.getElementById('lic-sent-input-' + id);
+      // First note on a key with no date: fill in today (editable).
+      ta.addEventListener('input', function() {
+        if (ta.value.trim() && !dt.value && !dt.dataset.touched) dt.value = todayIso();
+      });
+      dt.addEventListener('change', function() { dt.dataset.touched = '1'; });
+      ta.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') cancelLicenseNotes(id);
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveLicenseNotes(id);
+      });
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+
+    function cancelLicenseNotes(id) {
+      var l = findLicense(id);
+      var cell = document.getElementById('lic-notes-' + id);
+      if (l && cell) cell.innerHTML = licNotesView(l);
+    }
+
+    async function saveLicenseNotes(id) {
+      var notes = document.getElementById('lic-notes-input-' + id).value;
+      var sent_on = document.getElementById('lic-sent-input-' + id).value || null;
+      try {
+        var r = await fetch('/api/admin/licenses/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ notes: notes, sent_on: sent_on })
+        });
+        var data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Failed');
+        var l = findLicense(id);
+        if (l) { l.notes = data.notes; l.sent_on = data.sent_on; }
+        renderLicenses();
+        showBanner('Note saved');
+      } catch (e) {
+        showBanner(e.message || 'Error saving note', true);
+      }
+    }
+
     async function generateKeys() {
       var count = parseInt(document.getElementById('gen-count').value) || 1;
       var plan = document.getElementById('gen-plan').value;
       var max_devices = parseInt(document.getElementById('gen-devices').value) || 3;
       var expires_at = document.getElementById('gen-expires').value || null;
+      var notes = document.getElementById('gen-notes').value.trim();
 
       try {
         var r = await fetch('/api/admin/licenses/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ count: count, plan: plan, max_devices: max_devices, expires_at: expires_at })
+          body: JSON.stringify({ count: count, plan: plan, max_devices: max_devices, expires_at: expires_at,
+            notes: notes || null, sent_on: notes ? todayIso() : null })
         });
         var data = await r.json();
         if (!r.ok) throw new Error(data.error || 'Failed');
@@ -630,6 +738,7 @@
           return '<div class="key-item">' + k + '</div>';
         }).join('');
         resultEl.style.display = 'block';
+        document.getElementById('gen-notes').value = '';
         showBanner('Generated ' + data.keys.length + ' key' + (data.keys.length !== 1 ? 's' : ''));
         loadLicenses();
         loadStats();
