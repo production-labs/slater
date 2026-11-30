@@ -411,6 +411,7 @@
     <div class="section">
       <div class="section-header">
         <h2>Users</h2>
+        <input type="text" id="users-search" class="table-search" placeholder="Search name, email, key...">
       </div>
       <div class="table-wrap">
         <table>
@@ -516,17 +517,33 @@
     }
 
     // Load users
+    var allUsers = [];
     async function loadUsers() {
       var tbody = document.getElementById('users-tbody');
       try {
         var r = await fetch('/api/admin/users');
         if (!r.ok) throw new Error('Failed');
-        var rows = await r.json();
-        if (rows.length === 0) {
-          tbody.innerHTML = '<tr class="empty-row"><td colspan="8">No users found</td></tr>';
-          return;
-        }
-        tbody.innerHTML = rows.map(function(u) {
+        allUsers = await r.json();
+        renderUsers();
+      } catch (e) {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="8">Error loading users</td></tr>';
+      }
+    }
+
+    function renderUsers() {
+      var tbody = document.getElementById('users-tbody');
+      var q = (document.getElementById('users-search').value || '').trim().toLowerCase();
+      var rows = !q ? allUsers : allUsers.filter(function(u) {
+        var status = u.is_suspended ? 'suspended' : 'active';
+        return [u.name, u.email, u.plan, u.license_key, status].some(function(f) {
+          return f && String(f).toLowerCase().indexOf(q) !== -1;
+        });
+      });
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="8">' + (allUsers.length === 0 ? 'No users found' : 'No matching users') + '</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(function(u) {
           var suspended = !!u.is_suspended;
           var statusCell = suspended ? '<span class="badge badge-suspended">Suspended</span>' : '<span class="muted">Active</span>';
           var safeEmail = (u.email || '').replace(/'/g, '');
@@ -544,9 +561,6 @@
             '</div></td>' +
             '</tr>';
         }).join('');
-      } catch (e) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="8">Error loading users</td></tr>';
-      }
     }
 
     // Load licenses
@@ -839,6 +853,7 @@
     loadStats();
     loadUsers();
     loadLicenses();
+    document.getElementById('users-search').addEventListener('input', renderUsers);
     document.getElementById('licenses-search').addEventListener('input', renderLicenses);
     if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
       document.getElementById('dev-tools-section').style.display = 'block';
